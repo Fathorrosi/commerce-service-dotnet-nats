@@ -1,0 +1,24 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+
+WORKDIR /src
+COPY ["payment-service/Payment.Api/Payment.Api.csproj", "payment-service/Payment.Api/"]
+RUN dotnet restore "payment-service/Payment.Api/Payment.Api.csproj"
+
+COPY . .
+WORKDIR "/src/payment-service/Payment.Api"
+RUN dotnet build "Payment.Api.csproj" -c Release -o /app/build
+
+FROM build AS publish
+RUN dotnet publish "Payment.Api.csproj" -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS final
+WORKDIR /app
+COPY --from=publish /app/publish .
+
+# Install PostgreSQL client for health checks
+RUN apt-get update && apt-get install -y postgresql-client && rm -rf /var/lib/apt/lists/*
+
+ENV ASPNETCORE_URLS=http://+:5000
+EXPOSE 5000
+
+ENTRYPOINT ["dotnet", "Payment.Api.dll"]
